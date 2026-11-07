@@ -23,7 +23,8 @@ pub record Widget {
     name: String,
 }
 
-record Wrapper<T> { inner: T, }
+record Wrapper<T> { inner: T }
+record OtherWrapper { inner: T, }
 
 enum Color {
     Red,
