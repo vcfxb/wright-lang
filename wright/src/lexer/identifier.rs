@@ -27,6 +27,9 @@ fn identifier_or_keyword(fragment: Fragment) -> TokenTy {
         "trait" => KwTrait,
         "const" => KwConst,
         "where" => KwWhere,
+        "return" => KwReturn,
+        "break" => KwBreak,
+        "continue" => KwContinue,
 
         "use" => KwUse,
         "as" => KwAs,

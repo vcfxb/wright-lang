@@ -1,7 +1,7 @@
 //! Structure and implementation relating to the representation of source files (as immutable strings) throughout
 //! the Wright compiler and tooling.
 
-use std::{str::CharIndices, sync::Arc};
+use std::sync::Arc;
 
 #[cfg(feature = "file_memmap")]
 use fs4::fs_std::FileExt;
@@ -58,29 +58,18 @@ impl ImmutableString {
     }
 
     /// Get a list of byte indices into this [ImmutableString] of the start of every line.
+    ///
+    /// There is always at least one line (starting at index 0), even in an empty string, and a string ending with a
+    /// newline has an empty last line starting at the end of the string. This matches the convention used by
+    /// [codespan_reporting], so diagnostics can point at the end of any source.
     pub fn line_starts(&self) -> impl Iterator<Item = usize> + use<'_> {
-        // Make a iterator over this string's characters and their byte indices.
-        let mut char_indices: CharIndices = self.as_ref().char_indices();
-        // Track whether the previous character was a newline using a bool -- this starts as true, so that the first
-        // character of a source is considered to be starting a newline.
-        let mut last_was_newline: bool = true;
-
-        // Create a custom iterator that flattens to give us indices immediately following \n characters.
-        let iter = std::iter::from_fn(move || {
-            // If the next char indice is none, return none. There are no lines on empty strings.
-            let (index, next) = char_indices.next()?;
-
-            // Determine whether to list this character's index as starting a new line.
-            let result = Some(last_was_newline.then_some(index));
-
-            // Update the boolean based on the consumed character.
-            last_was_newline = next == '\n';
-
-            // Return the above result.
-            result
-        });
-
-        iter.flatten()
+        std::iter::once(0).chain(
+            self.as_str()
+                .bytes()
+                .enumerate()
+                .filter(|(_, byte)| *byte == b'\n')
+                .map(|(index, _)| index + 1),
+        )
     }
 
     /// Get this [ImmutableString] as a [str] reference.
@@ -184,5 +173,20 @@ mod tests {
             .collect();
 
         assert_eq!(v.as_slice(), &[0, 2, 3, 5]);
+    }
+
+    #[test]
+    fn test_line_starts_edge_cases() {
+        let lines = |s: &'static str| {
+            ImmutableString::new_static(s)
+                .line_starts()
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(lines(""), [0]);
+        assert_eq!(lines("a"), [0]);
+        assert_eq!(lines("a\n"), [0, 2]);
+        assert_eq!(lines("\n\n"), [0, 1, 2]);
+        assert_eq!(lines("☃\n☃"), [0, 4]);
     }
 }

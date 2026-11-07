@@ -1,3 +1,0 @@
-//! Declaration parsing.
-
-mod import;

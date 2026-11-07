@@ -4,9 +4,9 @@ use crate::lexer::token::Token;
 use std::fmt;
 use std::fmt::Display;
 
-pub mod supports_unicode;
 #[cfg(feature = "reporting")]
 pub mod reporting;
+pub mod supports_unicode;
 
 impl Display for Token {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

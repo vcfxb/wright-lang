@@ -5,9 +5,18 @@ use super::{
     token::{Token, TokenTy},
 };
 
+/// Trivial tokens that are three ASCII characters and can be matched directly
+/// against the input source code.
+pub const THREE_ASCII_TRIVIAL_TOKENS: &[(&[u8; 3], TokenTy)] = &[
+    (b"..=", TokenTy::DotDotEq),
+    (b"<<=", TokenTy::LtLtEq),
+    (b">>=", TokenTy::GtGtEq),
+];
+
 /// Trivial tokens that are two ASCII characters and can be matched directly
 /// against the input source code.
 pub const TWO_ASCII_TRIVIAL_TOKENS: &[(&[u8; 2], TokenTy)] = &[
+    (b"..", TokenTy::DotDot),
     (b"->", TokenTy::SingleArrow),
     (b"-=", TokenTy::MinusEq),
     (b"=>", TokenTy::DoubleArrow),
@@ -58,6 +67,8 @@ pub const SINGLE_ASCII_CHAR_TRIVIAL_TOKENS: &[(u8, TokenTy)] = &[
     (b'^', TokenTy::Xor),
     (b'*', TokenTy::Star),
     (b'%', TokenTy::Mod),
+    (b'.', TokenTy::Dot),
+    (b'~', TokenTy::Tilde),
 ];
 
 /// Attempt to consume a "trivial" token from the start of the [Lexer]'s [Lexer::remaining] fragment.
@@ -70,6 +81,16 @@ pub fn try_consume_trivial_token(lexer: &mut Lexer) -> Option<Token> {
     // No token if there are no bytes of source left.
     if bytes_remaining == 0 {
         return None;
+    }
+
+    // Attempt to match any three-byte ASCII trivial tokens first, since matching is greedy.
+    if let Some(bytes) = lexer.remaining.as_str().as_bytes().get(0..3) {
+        for (pattern, kind) in THREE_ASCII_TRIVIAL_TOKENS {
+            if bytes == *pattern {
+                // The pattern is ASCII, so this is a valid split point.
+                return Some(lexer.split_token_unchecked(3, *kind));
+            }
+        }
     }
 
     // Attempt to match any two-byte ASCII trivial tokens.
@@ -130,5 +151,26 @@ mod tests {
         assert_eq!(plus_one.bytes_remaining(), 1);
         assert_eq!(plus_token.variant, TokenTy::Plus);
         assert_eq!(plus_token.fragment.len(), 1);
+    }
+
+    #[test]
+    fn greedy_multi_char_tokens() {
+        let cases = [
+            ("..=", TokenTy::DotDotEq),
+            ("..", TokenTy::DotDot),
+            (".", TokenTy::Dot),
+            ("<<=", TokenTy::LtLtEq),
+            (">>=", TokenTy::GtGtEq),
+            (">>", TokenTy::GtGt),
+            ("~", TokenTy::Tilde),
+            ("->", TokenTy::SingleArrow),
+        ];
+
+        for (source, expected) in cases {
+            let mut lexer = Lexer::new_test(source);
+            let token = lexer.next_token().unwrap();
+            assert_eq!(token.variant, expected, "lexing {source:?}");
+            assert_eq!(lexer.bytes_remaining(), 0, "lexing {source:?}");
+        }
     }
 }

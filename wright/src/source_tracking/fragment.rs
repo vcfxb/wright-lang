@@ -10,8 +10,8 @@ use crate::source_tracking::source::Source;
 /// A fragment of source code.
 ///
 /// This can be part of (or all of) a [Source].
-#[derive(Clone, Debug, Display)]
-#[display("{}", "self.as_str()")]
+#[derive(Clone, Display)]
+#[display("{}", self.as_str())]
 pub struct Fragment {
     /// The [Source] that this fragment is in.
     pub source: SourceRef,
@@ -266,6 +266,21 @@ impl Fragment {
     }
 }
 
+impl std::fmt::Debug for Fragment {
+    /// Fragments are formatted compactly as their text and byte range (e.g. `"foo" @ 3..6`), rather than including
+    /// their entire [Source] (which would make debug output of syntax trees unreadable).
+    ///
+    /// If the fragment is invalid, `<invalid>` is printed instead of its text.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let source_str: &str = self.source.source().as_str();
+
+        match source_str.get(self.range.clone()) {
+            Some(text) => write!(f, "{text:?} @ {:?}", self.range),
+            None => write!(f, "<invalid> @ {:?}", self.range),
+        }
+    }
+}
+
 impl PartialEq for Fragment {
     /// Fragment equality is based on referencing the same [Source] using [Arc::ptr_eq] and having the same
     /// [Fragment::range].
@@ -329,6 +344,13 @@ mod tests {
     fn trimmed_empty() {
         let empty = from_static("");
         assert_eq!(empty.clone().trimmed(), empty);
+    }
+
+    #[test]
+    fn debug_is_compact() {
+        let a = from_static("abc def");
+        let (_, def) = a.split_at(4);
+        assert_eq!(format!("{def:?}"), "\"def\" @ 4..7");
     }
 
     #[test]

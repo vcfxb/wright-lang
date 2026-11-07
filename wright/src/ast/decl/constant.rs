@@ -1,11 +1,20 @@
-use crate::ast::identifier::Identifier;
-use crate::ast::ty::Type;
+//! Constant declarations, such as `const MAX: u8 = 255;`.
+
+use crate::ast::{expr::Expr, identifier::Identifier, ty::Type};
 use crate::source_tracking::fragment::Fragment;
 
-#[derive(Debug)]
+/// A constant declaration in wright source code.
+#[derive(Debug, Clone, PartialEq)]
 pub struct ConstDecl {
-    matching_source: Fragment,
-    name: Identifier,
-    ty: Type,
-    value: () // todo
+    /// Full matching source of the declaration.
+    pub matching_source: Fragment,
+
+    /// The name of the constant.
+    pub name: Identifier,
+
+    /// The declared type of the constant, if specified.
+    pub ty: Option<Type>,
+
+    /// The value of the constant.
+    pub value: Expr,
 }

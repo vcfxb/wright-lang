@@ -4,7 +4,8 @@ use super::{Lexer, token::Token, token::TokenTy};
 use std::str::Chars;
 
 /// Attempt to parse a quoted literal. This includes [TokenTy::StringLiteral], [TokenTy::CharLiteral], and
-/// [TokenTy::FormatStringLiteral].
+/// [TokenTy::FormatStringLiteral] (and their unterminated counterparts, such as
+/// [TokenTy::UnterminatedStringLiteral]).
 pub fn try_consume_quoted_literal(lexer: &mut Lexer) -> Option<Token> {
     // Make a chars iterator to lex from.
     let mut chars: Chars = lexer.remaining.chars();
@@ -40,19 +41,13 @@ pub fn try_consume_quoted_literal(lexer: &mut Lexer) -> Option<Token> {
 
     // Return when we have either reached a terminator or run out of characters.
     // First determine the variant to return.
-    let variant: TokenTy = match first {
-        '\'' => TokenTy::CharLiteral {
-            terminated: is_terminated,
-        },
-
-        '\"' => TokenTy::StringLiteral {
-            terminated: is_terminated,
-        },
-
-        '`' => TokenTy::FormatStringLiteral {
-            terminated: is_terminated,
-        },
-
+    let variant: TokenTy = match (first, is_terminated) {
+        ('\'', true) => TokenTy::CharLiteral,
+        ('\'', false) => TokenTy::UnterminatedCharLiteral,
+        ('"', true) => TokenTy::StringLiteral,
+        ('"', false) => TokenTy::UnterminatedStringLiteral,
+        ('`', true) => TokenTy::FormatStringLiteral,
+        ('`', false) => TokenTy::UnterminatedFormatStringLiteral,
         _ => unreachable!("There are no other quoted literals"),
     };
 
@@ -68,7 +63,7 @@ mod tests {
     fn string_literal() {
         let mut lexer = Lexer::new_test(r#""Test string literal""#);
         let token = lexer.next_token().unwrap();
-        assert_eq!(token.variant, TokenTy::StringLiteral { terminated: true });
+        assert_eq!(token.variant, TokenTy::StringLiteral);
         assert_eq!(token.fragment.as_str(), "\"Test string literal\"");
     }
 }

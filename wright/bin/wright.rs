@@ -1,9 +1,10 @@
 //! Command line interface for wright.
 
 use clap::{Parser, Subcommand};
-use std::{io, path::PathBuf};
+use std::{io, path::PathBuf, process::ExitCode};
 use wright::{
     lexer::Lexer,
+    parser::{Parsed, parse_source_file},
     source_tracking::{SourceMap, SourceRef, source::Source},
 };
 
@@ -32,6 +33,12 @@ enum Command {
         command: DebugCommand,
     },
 
+    /// Check a source file for syntax errors, printing any diagnostics.
+    Check {
+        /// A file of wright source code.
+        file: PathBuf,
+    },
+
     /// Subcommand for showing information about this version of wright.
     Show {
         #[command(subcommand)]
@@ -51,6 +58,18 @@ enum DebugCommand {
         // #[arg(short, long)]
         // pretty: bool,
     },
+
+    /// Print the lossless concrete syntax tree for a source file (and any diagnostics).
+    Cst {
+        /// A file of wright source code.
+        file: PathBuf,
+    },
+
+    /// Print the abstract syntax tree for a source file (and any diagnostics).
+    Ast {
+        /// A file of wright source code.
+        file: PathBuf,
+    },
 }
 
 /// Different subcommands that can be used to get info about a copy of the wright CLI/compiler/etc.
@@ -63,7 +82,20 @@ enum ShowCommand {
     Features,
 }
 
-fn main() -> io::Result<()> {
+/// Load and parse a file, printing any diagnostics. Returns the map the file was loaded into and the parse result.
+fn parse_file(file: PathBuf) -> io::Result<(SourceMap, Parsed<wright::ast::SourceFile>)> {
+    let source_map: SourceMap = SourceMap::new();
+    let source_ref: SourceRef = source_map.add(Source::new_mapped_or_read(file)?);
+    let parsed = parse_source_file(source_ref);
+
+    for diagnostic in &parsed.diagnostics {
+        diagnostic.print(&source_map).map_err(io::Error::other)?;
+    }
+
+    Ok((source_map, parsed))
+}
+
+fn main() -> io::Result<ExitCode> {
     // Parse the command line arguments.
     let cli: Cli = Cli::parse();
 
@@ -81,11 +113,37 @@ fn main() -> io::Result<()> {
             // Add the given file to the file map.
             let source_ref: SourceRef = source_map.add(Source::new_mapped_or_read(file)?);
             // Make a lexer over the entirety of the given file.
-            let mut lexer: Lexer = Lexer::new(source_ref);
+            let lexer: Lexer = Lexer::new(source_ref);
             // Get all the tokens from the lexer and print them each.
-            while let Some(token) = lexer.next_token() {
+            for token in lexer {
                 println!("{token}");
             }
+        }
+
+        Command::Debug {
+            command: DebugCommand::Cst { file },
+        } => {
+            let (_, parsed) = parse_file(file)?;
+            print!("{}", parsed.syntax_tree);
+            return Ok(exit_code(&parsed));
+        }
+
+        Command::Debug {
+            command: DebugCommand::Ast { file },
+        } => {
+            let (_, parsed) = parse_file(file)?;
+            println!("{:#?}", parsed.ast);
+            return Ok(exit_code(&parsed));
+        }
+
+        Command::Check { file } => {
+            let (_, parsed) = parse_file(file)?;
+
+            if !parsed.has_errors() {
+                println!("no errors found");
+            }
+
+            return Ok(exit_code(&parsed));
         }
 
         Command::Show {
@@ -103,5 +161,14 @@ fn main() -> io::Result<()> {
         }
     }
 
-    Ok(())
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Get the exit code to use after parsing -- failure if there were any errors.
+fn exit_code<T>(parsed: &Parsed<T>) -> ExitCode {
+    if parsed.has_errors() {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }

@@ -1,14 +1,13 @@
 //! First pass lexer that gets run on the source code and returns a series of tokens with their associated [Fragment]s.
 //!
-//! Note that this will strip out comments and whitespace, returning only fragments that match one of the paterns
-//! defined for tokens.
+//! Every byte of the source ends up in exactly one token -- whitespace and comments are produced as tokens too
+//! (see [TokenTy::is_trivia]), which lets the parser build a lossless syntax tree.
 
 use self::comments::{try_match_block_comment, try_match_single_line_comment};
-use self::integer_literal::try_consume_integer_literal;
+use self::integer_literal::try_consume_number_literal;
 use self::quoted::try_consume_quoted_literal;
 use crate::source_tracking::SourceRef;
 use crate::source_tracking::fragment::Fragment;
-use std::str::Chars;
 use token::{Token, TokenTy};
 
 pub mod comments;
@@ -111,67 +110,6 @@ impl Lexer {
         self.remaining.as_str().starts_with(pattern)
     }
 
-    /// If the remaining fragment starts with the given `pattern`, strip it from the remaining fragment and return
-    /// true. Otherwise return false.
-    fn consume(&mut self, pattern: &str) -> bool {
-        if self.matches(pattern) {
-            // SOUNDNESS: We just checked that the pattern matches.
-            self.remaining.advance_by_unchecked(pattern.len());
-            true
-        } else {
-            false
-        }
-    }
-
-    /// Remove a character from the start of the `remaining` [`Fragment`], return the character
-    /// consumed if there was a character available to consume.
-    fn consume_any(&mut self) -> Option<char> {
-        // Make a character iterator.
-        let mut chars: Chars = self.remaining.chars();
-
-        if let Some(c) = chars.next() {
-            // Consumed a char, update the remaining fragment of this lexer.
-            let char_bytes: usize = c.len_utf8();
-            // SAFETY: we know that this is not on a char boundary and does not exceed the length of the slice,
-            // since we just pulled it from a `Chars` iterator.
-            unsafe { self.advance_unchecked(char_bytes) };
-            // Return the character.
-            Some(c)
-        } else {
-            // No characters available, return nothing.
-            None
-        }
-    }
-
-    /// Advance this lexer by the specified number of bytes.
-    ///
-    /// # Panics
-    /// - If the lexer is not on a unicode character boundary after advancing.
-    /// - If the number of bytes is greater than the length of the [remaining](Lexer::remaining) fragment.
-    fn advance(&mut self, bytes: usize) {
-        if bytes > self.remaining.len() {
-            panic!("Cannot advance past end of lexer fragment");
-        }
-
-        if !self.remaining.as_str().is_char_boundary(bytes) {
-            panic!("Advancing {bytes} bytes does not land on a character boundary");
-        }
-
-        self.remaining.range.start += bytes;
-    }
-
-    /// Unsafe version of [Lexer::advance].
-    /// Advances this lexer by the specified number of bytes.
-    ///
-    /// # Safety
-    /// - This lexer will be left in an invalid/undefined state if the number of bytes is greater than the length
-    ///   of the [Lexer::remaining] fragment.
-    /// - This lexer will be left in an invalid/undefined state if after advancing, the next byte in the
-    ///   [Lexer::remaining] fragment is not the start of a unicode code point.
-    unsafe fn advance_unchecked(&mut self, bytes: usize) {
-        self.remaining.range.start += bytes;
-    }
-
     /// Get the next token from the lexer.
     pub fn next_token(&mut self) -> Option<Token> {
         // If the remaining input is empty, there is no token.
@@ -196,27 +134,11 @@ impl Lexer {
         }
 
         // Attempt to parse a single line comment and then attempt a multi-line comment.
-        for comment_match_fn in [try_match_single_line_comment, try_match_block_comment] {
-            // Attempt to parse a comment using the given match function. Return it if it's documentation or unterminated.
-            // Get a new token and return that if there was a comment and it was ignored successfully.
-            match (comment_match_fn)(self) {
-                // A comment was parsed, consume and return it.
-                (bytes, Some(comment_variant)) => {
-                    // Split the token.
-                    let token: Token = self.split_token(bytes, comment_variant);
-                    // Return it.
-                    return Some(token);
-                }
-
-                // There was a comment, advance the lexer and ignore it. Re-start this function.
-                (bytes @ 1.., None) => {
-                    self.advance(bytes);
-                    return self.next_token();
-                }
-
-                // There was no comment, keep trying to match other tokens.
-                (0, None) => {}
-            }
+        // Comments are emitted as tokens so that the parser can produce a lossless syntax tree.
+        if let Some((bytes, variant)) =
+            try_match_single_line_comment(self).or_else(|| try_match_block_comment(self))
+        {
+            return Some(self.split_token(bytes, variant));
         }
 
         // Handle a trivial token if there is one.
@@ -229,9 +151,9 @@ impl Lexer {
             return Some(token);
         }
 
-        // Next attempt to parse an integer literal.
-        if let Some(integer_lit) = try_consume_integer_literal(self) {
-            return Some(integer_lit);
+        // Next attempt to parse an integer or float literal.
+        if let Some(number_lit) = try_consume_number_literal(self) {
+            return Some(number_lit);
         }
 
         // Next attempt to parse a quoted literal.
@@ -243,5 +165,13 @@ impl Lexer {
         // The unsafe is fine -- we know from above that there are remaining characters.
         let unknown_char = unsafe { self.remaining.chars().next().unwrap_unchecked() };
         Some(self.split_token(unknown_char.len_utf8(), TokenTy::Unknown))
+    }
+}
+
+impl Iterator for Lexer {
+    type Item = Token;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.next_token()
     }
 }

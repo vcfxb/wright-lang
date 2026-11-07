@@ -41,6 +41,12 @@ impl SourceMap {
         source
     }
 
+    /// Add a [Source] that has already been wrapped in a [SourceRef] to this [SourceMap].
+    /// If it's already in the map, this does nothing.
+    pub fn add_ref(&self, source: SourceRef) {
+        self.inner.insert(source.id, source);
+    }
+
     /// Get a reference to a [Source] stored in this [SourceMap] using its [Source::id].
     ///
     /// This is currently `O(1)` since [SourceMap] uses a [DashMap] internally.

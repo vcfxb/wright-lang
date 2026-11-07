@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// A `use item::from::elsewhere [as name];` declaration in a wright source file.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ImportDecl {
     /// The full matching source of the declaration, whitespace and all.
     pub matching_source: Fragment,

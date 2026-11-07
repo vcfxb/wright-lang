@@ -70,10 +70,12 @@ wright_library_defaults = [
 ]
 
 # Wright's parser depends on the ability to report parsing errors and construct AST models.
+# The parser itself is generated at build time by lelwel from `src/parser/wright.llw`.
 parser = [
     "reporting",
     "ast-models",
-    "lexer"
+    "lexer",
+    "dep:lelwel"
 ]
 
 # Wright's abstract syntax tree model is built on types from the "source_tracking" module.
@@ -229,3 +231,10 @@ rustc_version = "0.4.0"
 
 # Used for capturing build time and platform information and making it available at runtime. 
 built = "0.7"
+
+# Lelwel generates wright's resilient LL(1) parser from `src/parser/wright.llw`.
+# Optional: Only needed when the "parser" feature is enabled.
+[build-dependencies.lelwel]
+version = "0.10.4"
+default-features = false
+optional = true

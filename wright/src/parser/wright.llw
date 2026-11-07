@@ -1,0 +1,221 @@
+// The grammar for the wright programming language.
+//
+// This file is compiled into a resilient LL(1) recursive descent parser by lelwel
+// (https://github.com/0x2a-42/lelwel) at build time (see `build.rs`). The generated parser produces a lossless concrete
+// syntax tree (CST), which is then lowered into the AST models in `crate::ast` by `src/parser/lower.rs`.
+//
+// Token names here must line up exactly with the variants of `crate::lexer::token::TokenTy`, which is used as the
+// token type of the generated parser.
+//
+// Conventions:
+// - Rules that only exist to group alternatives are elided with `^` so they don't create CST nodes.
+// - `@name` renames the node for the current rule, and `>name` creates a node at the start of the (elided) rule.
+// - Semantic predicates (`?N`), actions (`#N`), and the ParserCallbacks impl they call live in `src/parser/cst.rs`.
+
+token LeftCurly='{' RightCurly='}' LeftBracket='[' RightBracket=']' LeftParen='(' RightParen=')';
+token Plus='+' PlusEq='+=' Star='*' StarEq='*=' Div='/' DivEq='/=' Xor='^' XorEq='^=' Mod='%' ModEq='%=';
+token Bang='!' BangEq='!=' Minus='-' MinusEq='-=' SingleArrow='->' Eq='=' EqEq='==' DoubleArrow='=>';
+token Lt='<' LtEq='<=' LtLt='<<' LtLtEq='<<=' Gt='>' GtEq='>=' GtGt='>>' GtGtEq='>>=';
+token And='&' AndEq='&=' AndAnd='&&' Or='|' OrEq='|=' OrOr='||';
+token Colon=':' ColonEq=':=' ColonColon='::' Dot='.' DotDot='..' DotDotEq='..=';
+token At='@' Tilde='~' Semi=';' Comma=',' Hash='#' Question='?' Dollar='$' Underscore='_';
+
+token Identifier='<identifier>';
+
+token KwRecord='record' KwType='type' KwEnum='enum' KwUnion='union' KwFunc='func' KwPure='pure' KwNaked='naked'
+      KwUnsafe='unsafe' KwRepr='repr' KwImpl='impl' KwConstrain='constrain' KwConstraint='constraint'
+      KwReferences='references' KwTrait='trait' KwUse='use' KwAs='as' KwConst='const' KwMod='mod' KwIf='if'
+      KwElse='else' KwMatch='match' KwFor='for' KwIn='in' KwWhile='while' KwTrue='true' KwFalse='false'
+      KwLoop='loop' KwWhere='where' KwPub='pub' KwReturn='return' KwBreak='break' KwContinue='continue'
+      KwLet='let' KwVar='var';
+
+token KwBool='bool' KwU8='u8' KwI8='i8' KwU16='u16' KwI16='i16' KwU32='u32' KwI32='i32' KwF32='f32' KwU64='u64'
+      KwI64='i64' KwF64='f64' KwChar='char';
+
+token IntegerLiteral='<integer literal>' FloatLiteral='<float literal>' StringLiteral='<string literal>'
+      FormatStringLiteral='<format string literal>' CharLiteral='<character literal>';
+
+token Whitespace='<whitespace>' LineComment='<line comment>' BlockComment='<block comment>'
+      OuterDocComment='<outer doc comment>' OuterBlockDocComment='<outer block doc comment>'
+      InnerDocComment='<inner doc comment>' InnerBlockDocComment='<inner block doc comment>';
+
+skip Whitespace LineComment BlockComment OuterDocComment OuterBlockDocComment InnerDocComment InnerBlockDocComment;
+
+start source_file;
+
+// Additional entry points, used to parse a single expression or type signature (such as for a REPL or tests). Each part
+// gets its own end of input token (`EOFExpr` and `EOFTy`).
+part expr ty;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Items / declarations
+// ---------------------------------------------------------------------------------------------------------------------
+
+source_file: item*;
+
+/// Any top level (or module / impl level) declaration, with an optional `pub` visibility.
+item^:
+  [visibility] (
+    use_body >use_decl
+  | const_body >const_decl
+  | type_alias_body >type_alias_decl
+  | func_body >func_decl
+  | record_body >record_decl
+  | enum_body >enum_decl
+  | union_body >union_decl
+  | impl_body >impl_decl
+  | mod_body >mod_decl
+  )
+;
+
+visibility: 'pub';
+
+use_body^: 'use' path ['as' Identifier] ';';
+
+const_body^: 'const' Identifier [':' ty] '=' expr ';';
+
+type_alias_body^: 'type' Identifier [generic_params] ['=' ty] ';';
+
+func_body^: func_modifier* 'func' Identifier [generic_params] param_list [return_ty] (block | ';');
+func_modifier: 'pure' | 'unsafe' | 'naked';
+param_list: '(' [param (?1 ',' param)* [',']] ')';
+param: Identifier ':' ty;
+return_ty: '->' ty;
+
+record_body^: 'record' Identifier [generic_params] '{' [record_field (?1 ',' record_field)* [',']] '}';
+record_field: [visibility] Identifier ':' ty;
+
+enum_body^: 'enum' Identifier '{' [enum_variant (?1 ',' enum_variant)* [',']] '}';
+enum_variant: Identifier ['=' expr];
+
+union_body^: 'union' Identifier [generic_params] '{' [union_variant ('|' union_variant)*] '}';
+union_variant: Identifier [':' ty];
+
+impl_body^: 'impl' [generic_params] ty '{' item* '}';
+
+mod_body^: 'mod' Identifier (';' | '{' item* '}');
+
+/// Generic type parameters on a declaration, such as `<T, U>`.
+/// See `generic_close` for how the closing `>` is handled.
+generic_params: '<' Identifier (?1 ',' Identifier)* [','] generic_close;
+
+/// The closing `>` of a generic parameter or argument list.
+///
+/// The lexer greedily produces `>>`, `>=`, and `>>=` tokens, which also need to be able to close generics (such as in
+/// `A<B<C>>` or `type T<U>= ...`). Accepting them here puts them in the follow sets of the preceding rules (so no loop
+/// swallows them as errors), and the action splits them so that only the first `>` is consumed by this rule. Once the
+/// action runs, the current token is always a plain `>`.
+generic_close^: #1 ('>' | '>>' | '>=' | '>>=');
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Paths and types
+// ---------------------------------------------------------------------------------------------------------------------
+
+path: Identifier ('::' Identifier)*;
+
+ty^:
+  primitive_ty
+| reference_ty
+| named_ty
+| array_ty
+| func_ty
+;
+
+primitive_ty: 'bool' | 'char' | 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'i32' | 'u64' | 'i64' | 'f32' | 'f64';
+reference_ty: '@' ty;
+/// The predicate always takes the generic arguments when a `<` follows a type name (e.g. in `x as T < y`).
+named_ty: path [?1 generic_args];
+/// Generic type arguments, such as the `<u8, T>` in `Map<u8, T>`.
+generic_args: '<' ty (?1 ',' ty)* [','] generic_close;
+/// `[T]` is a slice type and `[T; N]` is an array type.
+array_ty: '[' ty [';' expr] ']';
+func_ty: 'func' '(' [ty (?1 ',' ty)* [',']] ')' [return_ty];
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Statements
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The actions lift the "no record literal" restriction (from `if`/`while`/`for` headers) inside the block.
+block: '{' #1 stmt* #2 '}';
+
+stmt^:
+  let_stmt
+| return_stmt
+| break_stmt
+| continue_stmt
+| ?t block_like_stmt
+| expr_stmt
+;
+
+/// Statements starting with a block-like expression (`if`, `while`, `loop`, `for`, `{`) end with that expression, the
+/// same way they do in Rust. This means `if c {} *p = 1;` is two statements rather than a multiplication.
+/// The `?t` predicate in `stmt` selects this branch whenever the statement starts with one of those tokens.
+block_like_stmt^: (if_expr | while_expr | loop_expr | for_expr | block) [';'] >expr_stmt;
+
+let_stmt: ('let' | 'var') (Identifier | '_') [':' ty] ['=' expr] ';';
+return_stmt: 'return' [expr] ';';
+break_stmt: 'break' ';';
+continue_stmt: 'continue' ';';
+/// Semicolons are optional here in the grammar so that block tail expressions (`{ a; b }`) and block-like expressions
+/// (`if`, `while`, ...) can be written without them. Lowering reports any that are actually missing.
+expr_stmt: expr [assign_op expr @assign_stmt] [';'];
+assign_op: '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '^=' | '&=' | '|=' | '<<=' | '>>=';
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Expressions
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Binding power decreases from the first branch to the last.
+//
+// Since semicolons are optional on the last expression of a block, some operators could also start the next
+// statement. The `?t` predicates resolve those conflicts by always continuing the current expression (so `a (b)` is a
+// call and `a -b` is a subtraction, even across lines).
+expr:
+  ?t expr arg_list @call_expr
+| ?t expr '[' index_inner ']' @index_expr
+| expr '.' Identifier @field_expr
+| ('-' | '!' | '~' | '@' | '*') expr @unary_expr
+| expr 'as' ty @cast_expr
+| ?t expr ('*' | '/' | '%') expr @binary_expr
+| ?t expr ('+' | '-') expr @binary_expr
+| expr ('<<' | '>>') expr @binary_expr
+| expr '&' expr @binary_expr
+| expr '^' expr @binary_expr
+| expr '|' expr @binary_expr
+| expr ('==' | '!=' | '<' | '<=' | '>' | '>=') expr @binary_expr
+| expr '&&' expr @binary_expr
+| expr '||' expr @binary_expr
+| expr ('..' | '..=') expr @range_expr
+| literal ^
+| path_expr ^
+| paren_expr ^
+| array_expr ^
+| block ^
+| if_expr ^
+| while_expr ^
+| loop_expr ^
+| for_expr ^
+;
+
+literal: IntegerLiteral | FloatLiteral | StringLiteral | FormatStringLiteral | CharLiteral | 'true' | 'false';
+
+/// A path, optionally followed by record literal fields (`Point { x: 1, y: 2 }`).
+/// The predicate rejects the record literal in `if`/`while`/`for` headers, so that `if x { ... }` works.
+path_expr: path [?1 record_lit_fields @record_expr];
+record_lit_fields: '{' #1 [field_init (?1 ',' field_init)* [',']] #2 '}';
+/// A field initializer. `Point { x }` is shorthand for `Point { x: x }`.
+field_init: Identifier [':' expr];
+
+/// The actions in these rules lift the "no record literal" restriction inside the delimiters.
+arg_list: '(' #1 [expr (?1 ',' expr)* [',']] #2 ')';
+index_inner^: #1 expr #2;
+paren_expr: '(' #1 expr #2 ')';
+/// `[a, b, c]` is an array list literal and `[a; n]` is an array repeat literal.
+array_expr: '[' #1 [expr (';' expr | (?1 ',' expr)* [','])] #2 ']';
+
+/// The actions in these rules restrict record literals in the condition/iterator expressions.
+if_expr: 'if' #1 expr #2 block [else_branch];
+else_branch: 'else' (if_expr | block);
+while_expr: 'while' #1 expr #2 block;
+loop_expr: 'loop' block;
+for_expr: 'for' (Identifier | '_') 'in' #1 expr #2 block;

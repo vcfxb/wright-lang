@@ -1,0 +1,128 @@
+//! A sample that uses every syntactic construct the parser currently supports.
+//! It is used by the parser tests (to check it parses cleanly, and as a seed for fuzzing) and the parser benchmarks.
+
+use wright::io::println;
+use wright::collections::Map as HashMap;
+
+/// The maximum number of widgets.
+pub const MAX_WIDGETS: u64 = 1_000;
+const MASK = 0xFF_FF & ~0b1010;
+const SCALE: f64 = 2.5e-3;
+
+/// An opaque handle.
+pub type Handle;
+type Bytes = [u8];
+type Grid<T> = [[T; 4]; 4];
+type Callback = func(u32, @Widget) -> bool;
+type Nested<T>= Map<u8, Vec<Vec<T>>>;
+
+/** A widget with a position and a name. */
+pub record Widget {
+    pub x: i32,
+    pub y: i32,
+    name: String,
+}
+
+record Wrapper<T> { inner: T, }
+
+enum Color {
+    Red,
+    Green = 2,
+    Blue,
+}
+
+union Shape<T> { circle: Circle<T> | square: Square<T> | nothing }
+
+impl<T> Wrapper<T> {
+    /// Get a reference to the wrapped value.
+    pub func get(self: @Wrapper<T>) -> @T {
+        @self.inner
+    }
+
+    const ID: u8 = 7;
+    type Inner = T;
+}
+
+mod geometry;
+
+pub mod math {
+    //! Math helpers.
+
+    pub pure func add(a: i64, b: i64,) -> i64 { a + b }
+
+    pure func clamp(value: i64, low: i64, high: i64) -> i64 {
+        if value < low { low } else if value > high { high } else { value }
+    }
+
+    unsafe naked func raw();
+}
+
+func literals() {
+    let integers = [0, 1_000, 0xDEAD_BEEF, 0o777, 0b1010, 340282366920938463463374607431768211456];
+    let floats = [1.5, 1e10, 2.5E-3, 1_000.000_1];
+    let strings = ["plain", "escapes: \n \r \t \\ \" \0 \x41 \u{1F600}", "unicode: ☃"];
+    let chars = ['a', '\'', '\u{e9}', '😀'];
+    let format = `hello {name}! \``;
+    let booleans = [true, false];
+    let zeros = [0; 16];
+}
+
+func expressions(widgets: [Widget], i: u64) -> i64 {
+    let precedence = 1 + 2 * 3 - 4 / 5 % 6;
+    let bits = (a << 2 | b >> 1) ^ c & d;
+    let logic = !done && (x == y || x != z) && a <= b && c >= d && e < f && g > h;
+    let unary = -x + ~y + *ptr;
+    let reference = @widgets[i].name;
+    let cast = -total as u8 as u64;
+    let call = math::add(1, 2,).to_string().len();
+    let ranges = [0..10, 1..=100];
+    let widget = Widget { x: 1, y: -2, name };
+    let block = { let inner = 1; inner * 2 };
+    let conditional = if (Widget { x: 0, y: 0, name: "" }).x == 0 { 1 } else { 2 };
+    total
+}
+
+func statements() {
+    var counter: u32 = 0;
+    let _ = side_effect();
+    let declared: Vec<Vec<u8>>= make();
+
+    counter = 1;
+    counter += 1;
+    counter -= 1;
+    counter *= 2;
+    counter /= 2;
+    counter %= 3;
+    counter ^= 4;
+    counter &= 5;
+    counter |= 6;
+    counter <<= 1;
+    counter >>= 1;
+    widgets[0].x = 10;
+    *ptr = 3;
+
+    while counter < 10 {
+        counter += 1;
+        if counter == 5 { continue; }
+    }
+
+    loop {
+        if done() { break; }
+    }
+
+    for widget in widgets {
+        println(widget.name);
+    }
+
+    for _ in 0..3 {}
+
+    if ready {}
+    *ptr = 4;
+
+    return;
+}
+
+func main() {
+    println("Hello World!");
+    statements()
+}

@@ -17,7 +17,7 @@ fn unterminated_string_literal() {
 
     let token = lexer.next_token().unwrap();
 
-    assert_eq!(token.variant, TokenTy::StringLiteral { terminated: false });
+    assert_eq!(token.variant, TokenTy::UnterminatedStringLiteral);
     assert_eq!(token.fragment.as_str(), lexer.remaining.source.source().as_str());
     assert_eq!(lexer.bytes_remaining(), 0);
 
@@ -31,7 +31,7 @@ fn string_with_escape() {
 
     let token = lexer.next_token().unwrap();
 
-    assert_eq!(token.variant, TokenTy::StringLiteral { terminated: true });
+    assert_eq!(token.variant, TokenTy::StringLiteral);
     assert_eq!(token.fragment.as_str(), lexer.remaining.source.source().as_str());
     assert_eq!(lexer.bytes_remaining(), 0);
 
