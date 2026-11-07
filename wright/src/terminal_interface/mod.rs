@@ -1,13 +1,15 @@
 //! Some utility functions/modules shared by various binaries for things like checking unicode support.
 
+#[cfg(feature = "lexer")]
 use crate::lexer::token::Token;
-use std::fmt;
-use std::fmt::Display;
+#[cfg(feature = "lexer")]
+use std::fmt::{self, Display};
 
 #[cfg(feature = "reporting")]
 pub mod reporting;
 pub mod supports_unicode;
 
+#[cfg(feature = "lexer")]
 impl Display for Token {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // If the host terminal supports unicode, replace the newline & carriage return characters with pictures,
