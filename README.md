@@ -1,6 +1,6 @@
 ### Wright has not yet reached version 1.0.0 yet, and is currently in an incomplete/experimental state.
 
-# <img src="https://github.com/vcfxb/wright-lang/blob/main/pages/static/assets/white_logo.png?raw=true" height=50 /> The Wright Programming Language
+# <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vcfxb/wright-lang/main/pages/static/assets/transparent_logo_dark.png"><img src="https://raw.githubusercontent.com/vcfxb/wright-lang/main/pages/static/assets/transparent_logo.png" alt="Wright logo" height="50"></picture> The Wright Programming Language
 ## *A language that flies*
 
 *Wright is an all-purpose programming language inspired by Rust, Ada, and Typescript. 
