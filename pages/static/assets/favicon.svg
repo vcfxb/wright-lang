@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 256 256" role="img" aria-label="Wright logo">
+<title>Wright</title>
+<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="192" y2="240"><stop offset="0" stop-color="#1d0bfa"/><stop offset=".156" stop-color="#824bfd"/><stop offset=".316" stop-color="#c079ff"/><stop offset=".46" stop-color="#d576ec"/><stop offset=".664" stop-color="#ff71c7"/><stop offset="1" stop-color="#ff587f"/></linearGradient></defs><style>.bar{fill:#070707}@media (prefers-color-scheme:dark){.bar{fill:#f5f5f5}}</style>
+<path fill="url(#g)" d="M0 0 128 240V133.333L192 240V0Z"/>
+<rect class="bar" x="192" width="48" height="240"/>
+</svg>
