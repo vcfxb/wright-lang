@@ -121,7 +121,7 @@ impl Source {
             timeout_tx.send(ChannelMessage::FiveSecondWarning)
         });
 
-        // Use an infinite loop to make sure we recieve all the messages from the senders.
+        // Use an infinite loop to make sure we receive all the messages from the senders.
         loop {
             match rx.recv() {
                 // Emit the diagnostic for the 5-second warning.
