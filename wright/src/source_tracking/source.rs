@@ -151,7 +151,7 @@ impl Source {
                 // Handle success by finishing adding the file to the FileMap.
                 Ok(ChannelMessage::FileLocked(file)) => {
                     // The file is now locked, we can memory map it and add it to the vec.
-                    // SAFETY: The file should be locked at this point so undefined behaviour from concurrent
+                    // SAFETY: The file should be locked at this point so undefined behavior from concurrent
                     // modification is avoided.
                     let mem_map: Mmap = unsafe {
                         Mmap::map(&file)
