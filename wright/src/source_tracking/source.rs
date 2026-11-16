@@ -11,7 +11,7 @@ use std::{fs::File, sync::Arc};
 
 #[cfg(feature = "file_memmap")]
 use std::{sync::mpsc, thread, time::Duration};
-
+use std::mem::DropGuard;
 #[cfg(feature = "file_memmap")]
 use fs4::fs_std::FileExt;
 
@@ -150,35 +150,31 @@ impl Source {
 
                 // Handle success by finishing adding the file to the FileMap.
                 Ok(ChannelMessage::FileLocked(file)) => {
+                    // Use a drop guard to make sure we unlock the file if there is any error
+                    // mapping or reading it.
+                    let file = DropGuard::new(file, move |file| {
+                        FileExt::unlock(&file)
+                            .map_err(|err| eprintln!("Error unlocking file: {err:?}"))
+                            .ok();
+                    });
+
                     // The file is now locked, we can memory map it and add it to the vec.
                     // SAFETY: The file should be locked at this point so undefined behavior from concurrent
                     // modification is avoided.
-                    let mem_map: Mmap = unsafe {
-                        Mmap::map(&file)
-                            // Make sure we (at least try to) unlock the file if there's an issue memory mapping it.
-                            .inspect_err(|_| {
-                                FileExt::unlock(&file)
-                                    .map_err(|err| eprintln!("Error unlocking file: {err:?}"))
-                                    .ok();
-                            })
-                    }?;
+                    let mem_map: Mmap = unsafe { Mmap::map(&*file)? };
 
                     // Double check that the file is valid utf-8. If not, return an IO error.
                     let raw_data: &[u8] = mem_map.as_ref();
 
-                    if let Err(utf8_error) = std::str::from_utf8(raw_data) {
-                        // The file is not valid for us so we should unlock it and return an error.
-                        FileExt::unlock(&file)
-                            .map_err(|err| eprintln!("Error unlocking file: {err:?}"))
-                            .ok();
-
-                        Err(io::Error::new(io::ErrorKind::InvalidData, utf8_error))?;
-                    }
+                    // Check that the file is valid utf-8
+                    std::str::from_utf8(raw_data).map_err(|utf8_err| {
+                        io::Error::new(io::ErrorKind::InvalidData, utf8_err)
+                    })?;
 
                     // If we get here, the file is valid UTF-8 -- put the memory mapped file in an Immutable string object.
                     return Ok(Source::new(
                         FileName::Real(path),
-                        ImmutableString::new_locked_file(file, mem_map),
+                        ImmutableString::new_locked_file(DropGuard::dismiss(file), mem_map),
                     ));
                 }
 
